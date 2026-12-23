@@ -1,0 +1,16 @@
+# Started with the Phosh session, through the Phosh-OSK alternative.
+[Unit]
+Description=Kaeru keyboard, an on-screen keyboard for Phosh
+CollectMode=inactive-or-failed
+After=gnome-session-initialized.target
+PartOf=mobi.phosh.OSK.target
+
+[Service]
+Slice=session.slice
+Type=dbus
+BusName=sm.puri.OSK0
+ExecStart=@bindir@/kaeru-keyboard-session
+Restart=on-failure
+RestartSec=1s
+TimeoutStopSec=5
+NoNewPrivileges=yes

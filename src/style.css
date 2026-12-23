@@ -1,0 +1,30 @@
+/* SPDX-FileCopyrightText: 2026 ReapinOnline <reaper@reapingonline.org>
+ * SPDX-License-Identifier: GPL-3.0-only
+ * KaeruKeyboard's colours (res/values/colors-kaeru.xml). */
+window, overlay, scrolledwindow, viewport, flowbox, flowboxchild { background: #070b0f; }
+label { color: #eaeff4; font-size: 13px; }
+.chip {
+  background: #0f151d; border: 1px solid #243242; border-radius: 10px; box-shadow: none; text-shadow: none;
+  padding: 0 10px; min-height: 34px; min-width: 20px; margin: 0; outline: none;
+}
+.chip:active { background: #1f4d34; }
+.chip:disabled label { color: #243242; }
+.toolbar { background: #070b0f; padding: 3px 3px 1px 3px; }
+.toolbar .chip { min-height: 30px; padding: 0 9px; }
+.toolbar label { font-size: 12px; font-weight: bold; }
+.on { background: #143524; border-color: #3ddc84; }
+.on label, .green label, label.green { color: #3ddc84; }
+.cyan label, label.cyan { color: #38bdf8; }
+.amber label, label.amber { color: #f59e0b; }
+.violet label, label.violet { color: #a78bfa; }
+.red label, label.red { color: #ff6b61; }
+.card { padding: 4px 10px; min-height: 42px; }
+.card label { font-size: 12px; font-weight: bold; }
+.card label.body { color: #eaeff4; font-family: monospace; font-weight: normal; }
+.small { padding: 0 8px; }
+.small label { font-size: 11px; }
+.pad { min-height: 38px; }
+label.note, .card label.note { color: #8c9bae; font-size: 12px; }
+label.heading { color: #8c9bae; font-size: 11px; font-weight: bold; }
+label.emoji { font-size: 26px; min-height: 42px; }
+.panel { padding: 5px; }

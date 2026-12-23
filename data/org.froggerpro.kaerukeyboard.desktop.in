@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Kaeru keyboard
+Comment=On-screen keyboard with a terminal row
+Exec=@bindir@/kaeru-keyboard-session
+Icon=input-keyboard-symbolic
+Categories=GTK;Utility;
+OnlyShowIn=Phosh;
+NoDisplay=true
+X-Phosh-UsesFeedback=true
+X-GNOME-Autostart-Phase=Panel
+X-GNOME-Provides=inputmethod
+X-GNOME-Autostart-Notify=true
+X-GNOME-AutoRestart=true
+X-GNOME-HiddenUnderSystemd=true
