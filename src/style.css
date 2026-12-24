@@ -1,32 +1,33 @@
 /* SPDX-FileCopyrightText: 2026 ReapinOnline <reaper@reapingonline.org>
  * SPDX-License-Identifier: GPL-3.0-only
  * KaeruKeyboard's colours (res/values/colors-kaeru.xml). */
-window, overlay, scrolledwindow, viewport, flowbox, flowboxchild { background: #070b0f; }
-label { color: #eaeff4; font-size: 13px; }
+window, overlay, scrolledwindow, viewport, flowbox, flowboxchild { background: #0a0f14; }
+label { color: #f1f5f9; font-size: 13px; }
 .chip {
-  background: #0f151d; border: 1px solid #243242; border-radius: 10px; box-shadow: none; text-shadow: none;
-  padding: 0 10px; min-height: 34px; min-width: 20px; margin: 0; outline: none;
+  background: #141d28; border: 1px solid #223042; border-radius: 9px; box-shadow: none; text-shadow: none;
+  padding: 0 10px; min-height: 32px; min-width: 20px; margin: 0; outline: none;
 }
-.chip:active { background: #1f4d34; }
-.chip:disabled label { color: #243242; }
-.toolbar { background: #070b0f; padding: 3px 8px 2px 8px; }
-.toolbar .chip { min-height: 30px; padding: 0 6px; min-width: 16px; }
-.toolbar label { font-size: 11px; font-weight: bold; }
-.on { background: #143524; border-color: #3ddc84; }
+.chip:active { background: #1f4d34; border-color: #3ddc84; }
+.chip:disabled label { color: #334155; }
+.toolbar { background: #0a0f14; border-top: 1px solid #1a2432; padding: 5px 8px 3px 8px; }
+.toolbar .chip { background: #111822; border-color: #1e2b3b; border-radius: 8px; min-height: 28px; padding: 0 7px; min-width: 16px; }
+.toolbar label { font-size: 11px; font-weight: bold; color: #cbd5e1; }
+.settings-chip label { font-size: 14px; }
+.on { background: #143826; border-color: #3ddc84; }
 .on label, .green label, label.green { color: #3ddc84; }
 .cyan label, label.cyan { color: #38bdf8; }
 .amber label, label.amber { color: #f59e0b; }
 .violet label, label.violet { color: #a78bfa; }
 .red label, label.red { color: #ff6b61; }
-.card { padding: 4px 10px; min-height: 42px; }
+.card { background: #121a24; border: 1px solid #1f2d3e; border-radius: 10px; padding: 5px 11px; min-height: 42px; }
 .card label { font-size: 12px; font-weight: bold; }
-.card label.body { color: #eaeff4; font-family: monospace; font-weight: normal; }
+.card label.body { color: #cbd5e1; font-family: monospace; font-weight: normal; }
 .small { padding: 0 8px; }
 .small label { font-size: 11px; }
-.pad { min-height: 38px; }
+.pad { min-height: 36px; }
 label.note, .card label.note { color: #8c9bae; font-size: 12px; }
-label.heading { color: #8c9bae; font-size: 11px; font-weight: bold; }
+label.heading { color: #7c8ea3; font-size: 11px; font-weight: bold; margin-top: 3px; }
 label.emoji { font-size: 26px; min-height: 42px; }
-.panel { padding: 5px 8px 10px 8px; }
+.panel { padding: 6px 8px 10px 8px; }
 .edit-actions .chip { padding: 0 5px; min-width: 16px; }
 .edit-actions label { font-size: 12px; }

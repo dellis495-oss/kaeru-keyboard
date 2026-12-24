@@ -281,60 +281,102 @@ draw_key (KkView *self, cairo_t *cr, guint i)
   Key *key = &self->keys[i];
   gboolean down = is_pressed (self, i);
 
-  if (key->type == KEY_SUGGESTION && !*key->label)
+  if (key->type == KEY_SUGGESTION) {
+    if (!*key->label)
+      return;
+    if (down) {
+      rounded (cr, key->x + 4, key->y + 4, key->w - 8, key->h - 8, 8);
+      set_colour (cr, 0x172230);
+      cairo_fill (cr);
+    }
+    if (key->arg > 0) {
+      set_colour (cr, 0x1D2938);
+      cairo_set_line_width (cr, 1);
+      cairo_move_to (cr, floor (key->x) + .5, key->y + key->h * 0.24);
+      cairo_line_to (cr, floor (key->x) + .5, key->y + key->h * 0.76);
+      cairo_stroke (cr);
+    }
+    set_colour (cr, key->arg == 0 ? 0xF1F5F9 : 0xB6C3D2);
+    draw_text (self, cr, key->label, 14.5, key->arg == 0, key->x + 6, key->y, key->w - 12, key->h);
     return;
+  }
 
-  double x = key->x + 2.5, y = key->y + 3.5, w = key->w - 5, h = key->h - 7, r = 7, size = h * 0.48;
-  guint fill = 0x0F151D, border = 0x243242, text = 0xEAEFF4;
+  double gx = key->type == KEY_TERM ? 2.5 : 3.0, gy = 4.0;
+  double x = key->x + gx, y = key->y + gy, w = key->w - 2 * gx, h = key->h - 2 * gy;
+  double r = 8, size = 20;
+  guint fill = 0x161F2A, border = 0x243243, text = 0xF1F5F9;
   g_autofree char *label = NULL;
   gboolean bold = FALSE;
 
   switch (key->type) {
   case KEY_CHAR:
     label = shown (self, key->label);
+    if (g_str_equal (key->label, ",") || g_str_equal (key->label, ".")) {
+      fill = 0x101720;
+      border = 0x1D2836;
+      size = 19;
+    } else if (self->number_row && key->h < row_height (self, ROW_HEIGHT) - 2) {
+      fill = 0x121A24;
+      border = 0x1F2C3B;
+      text = 0xDCE5F0;
+      size = 16;
+    }
     break;
   case KEY_TERM: {
     const KkTermKey *term = &kk_profile_keys (self->profile)[key->arg];
     KkModLevel level = term->sticky == KK_CTRL ? self->mods.ctrl : term->sticky == KK_ALT ? self->mods.alt : KK_MOD_OFF;
     r = 6;
-    size = key->w < 38 ? 10.5 : 13;
+    size = key->w < 38 ? 10.5 : 12.5;
     bold = TRUE;
-    text = term->sticky ? 0x38BDF8 : 0xEAEFF4;
-    if (term->mods) { fill = 0x141824; border = 0x3B3459; text = 0xF59E0B; }
-    if (level == KK_MOD_ONCE) { fill = 0x143524; border = 0x3DDC84; text = 0x3DDC84; }
+    fill = 0x121A24;
+    border = 0x202D3D;
+    text = term->sticky ? 0x38BDF8 : 0xE2E8F0;
+    if (term->mods) { fill = 0x161B28; border = 0x3B3459; text = 0xF59E0B; }
+    if (level == KK_MOD_ONCE) { fill = 0x143826; border = 0x3DDC84; text = 0x3DDC84; }
     if (level == KK_MOD_LOCKED) { fill = 0x3DDC84; border = 0xA7F7C8; text = 0x041D10; }
     break;
   }
-  case KEY_SUGGESTION:
-    size = 15;
-    fill = 0x070B0F;
-    border = 0x1D2836;
-    break;
   case KEY_ENTER:
-    fill = 0x143524;
+    fill = 0x16422C;
     border = 0x3DDC84;
-    text = 0x3DDC84;
+    text = 0x4ADE80;
+    size = 19;
     break;
   case KEY_SHIFT:
-    fill = 0x0C1219;
-    if (self->shift == SHIFT_ONCE) text = 0x3DDC84;
+    fill = 0x101720;
+    border = 0x1D2836;
+    size = 18;
+    if (self->shift == SHIFT_ONCE) { fill = 0x13261E; border = 0x2E7D54; text = 0x3DDC84; }
     if (self->shift == SHIFT_LOCKED) { fill = 0x3DDC84; border = 0xA7F7C8; text = 0x041D10; }
     break;
   case KEY_PAGE:
-    size = 14;
-    fill = 0x0C1219;
+    size = 13;
+    bold = TRUE;
+    fill = 0x101720;
+    border = 0x1D2836;
+    text = 0xCBD5E1;
     break;
   case KEY_BACKSPACE:
-    fill = 0x0C1219;
+    fill = 0x101720;
+    border = 0x1D2836;
+    size = 18;
+    text = 0xCBD5E1;
     break;
   case KEY_SPACE:
     size = 11;
-    text = 0x8C9BAE;
+    text = 0x64748B;
     label = g_strdup ("Ryū Kaeru");
+    break;
+  case KEY_SUGGESTION:
     break;
   }
   if (down)
-    fill = key->type == KEY_ENTER ? 0x1F4D34 : 0x1D2836;
+    fill = key->type == KEY_ENTER ? 0x1F593B : 0x233347;
+  /* Subtle bottom elevation lip for tactile keycap depth */
+  rounded (cr, x + .5, y + 1.5, w - 1, h - 1, r);
+  set_colour (cr, 0x04070B);
+  cairo_fill (cr);
+
   rounded (cr, x + .5, y + .5, w - 1, h - 1, r);
   set_colour (cr, fill);
   cairo_fill_preserve (cr);
@@ -345,11 +387,11 @@ draw_key (KkView *self, cairo_t *cr, guint i)
   double pad = key->type == KEY_TERM ? 1 : 2;
   draw_text (self, cr, label ? label : key->label, size, bold, x + pad, y, w - 2 * pad, h);
 
-  set_colour (cr, 0x8C9BAE);
+  set_colour (cr, 0x64748B);
   if (key->type == KEY_TERM && kk_profile_keys (self->profile)[key->arg].long_label)
-    draw_text (self, cr, kk_profile_keys (self->profile)[key->arg].long_label, 8, FALSE, x + w / 2, y, w / 2, 11);
+    draw_text (self, cr, kk_profile_keys (self->profile)[key->arg].long_label, 7.5, FALSE, x + w * 0.45, y + 1, w * 0.55 - 1, 10);
   else if (key->type == KEY_CHAR && g_str_equal (key->label, ","))
-    draw_text (self, cr, "☺", 11, FALSE, x + w - 15, y + 1, 14, 14);
+    draw_text (self, cr, "☺", 9.5, FALSE, x + w - 12, y + 2, 10, 10);
 }
 
 static gboolean
@@ -358,7 +400,7 @@ on_draw (GtkWidget *area, cairo_t *cr, KkView *self)
   GdkRectangle clip;
 
   gdk_cairo_get_clip_rectangle (cr, &clip);
-  set_colour (cr, 0x070B0F);
+  set_colour (cr, 0x0A0F14);
   cairo_paint (cr);
   for (guint i = 0; i < self->n_keys; i++) {
     GdkRectangle rect = { self->keys[i].x, self->keys[i].y, self->keys[i].w + 1, self->keys[i].h + 1 };

@@ -416,9 +416,10 @@ build_window (KkApp *app)
     gtk_box_pack_start (GTK_BOX (strip), app->chips[after_term[i]], FALSE, FALSE, 0);
   gtk_container_add (GTK_CONTAINER (strip_scroll), strip);
   gtk_box_pack_start (GTK_BOX (app->toolbar), strip_scroll, TRUE, TRUE, 0);
+  set_class (app->chips[KK_PANEL_SETTINGS], "settings-chip", TRUE);
   gtk_box_pack_end (GTK_BOX (app->toolbar), app->chips[KK_PANEL_SETTINGS], FALSE, FALSE, 0);
 
-  app->panel_box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 5);
+  app->panel_box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
   set_class (app->panel_box, "panel", TRUE);
   gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
   gtk_scrolled_window_set_propagate_natural_width (GTK_SCROLLED_WINDOW (scroll), FALSE);

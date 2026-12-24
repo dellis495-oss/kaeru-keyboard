@@ -89,9 +89,10 @@ row (GtkWidget *box)
   GtkWidget *flow = gtk_flow_box_new ();
 
   gtk_flow_box_set_selection_mode (GTK_FLOW_BOX (flow), GTK_SELECTION_NONE);
+  gtk_flow_box_set_homogeneous (GTK_FLOW_BOX (flow), FALSE);
   gtk_flow_box_set_max_children_per_line (GTK_FLOW_BOX (flow), 12);
-  gtk_flow_box_set_column_spacing (GTK_FLOW_BOX (flow), 4);
-  gtk_flow_box_set_row_spacing (GTK_FLOW_BOX (flow), 4);
+  gtk_flow_box_set_column_spacing (GTK_FLOW_BOX (flow), 5);
+  gtk_flow_box_set_row_spacing (GTK_FLOW_BOX (flow), 5);
   gtk_container_add (GTK_CONTAINER (box), flow);
   return flow;
 }
@@ -477,8 +478,8 @@ fill_edit (KkApp *app, GtkWidget *box)
   GtkWidget *grid = gtk_grid_new (), *b;
 
   gtk_grid_set_column_homogeneous (GTK_GRID (grid), TRUE);
-  gtk_grid_set_row_spacing (GTK_GRID (grid), 5);
-  gtk_grid_set_column_spacing (GTK_GRID (grid), 5);
+  gtk_grid_set_row_spacing (GTK_GRID (grid), 6);
+  gtk_grid_set_column_spacing (GTK_GRID (grid), 6);
   for (guint i = 0; i < G_N_ELEMENTS (EDITS); i++) {
     b = button (app, EDITS[i].label, EDITS[i].flags & MOVE ? "pad" : "cyan", G_CALLBACK (on_edit), GINT_TO_POINTER (i));
     gtk_widget_set_sensitive (b, !(app->terminal && (EDITS[i].flags & NOT_TERMINAL)));
