@@ -24,12 +24,14 @@ os.environ["GSETTINGS_BACKEND"] = "keyfile"
     "[org/gnome/desktop/a11y/applications]\nscreen-keyboard-enabled=true\n"
 )
 
-# Key centres on a 480x1040 screen.
-ROWS = [("1234567890", 24, 806), ("qwertyuiop", 24, 854), ("asdfghjkl", 48, 906), ("zxcvbnm", 96, 958)]
-KEYS = {c: (x + 48 * i, y) for chars, x, y in ROWS for i, c in enumerate(chars)}
-KEYS |= {"shift": (36, 958), "back": (444, 958), "sym": (36, 1010), ",": (96, 1010), " ": (240, 1010),
-         ".": (384, 1010), "enter": (444, 1010)}
-TERM = {name: (20 + 40 * i, 766) for i, name in enumerate(
+# Key centres on FroggerPro's real 420x933 logical screen (PAD_X=8, PAD_BOTTOM=10, inner=404).
+U = 404 / 10
+ROWS = [("1234567890", 8 + 0.5 * U, 693), ("qwertyuiop", 8 + 0.5 * U, 741),
+        ("asdfghjkl", 8 + 1.0 * U, 793), ("zxcvbnm", 8 + 2.0 * U, 845)]
+KEYS = {c: (round(x + U * i), y) for chars, x, y in ROWS for i, c in enumerate(chars)}
+KEYS |= {"shift": (38, 845), "back": (382, 845), "sym": (38, 897), ",": (89, 897), " ": (210, 897),
+         ".": (331, 897), "enter": (382, 897)}
+TERM = {name: (round(8 + (i + 0.5) * 404 / 12), 651) for i, name in enumerate(
     ["ctrl", "alt", "esc", "tab", "left", "down", "up", "right", "|", "~", "/", "-"])}
 failures = []
 
@@ -100,9 +102,9 @@ def field(key):
 
 
 def clear():
-    tap((289, 727))
+    tap((243, 612))
     time.sleep(0.15)
-    tap((55, 767), (80, 945), (289, 727))
+    tap((45, 654), (75, 825), (243, 612))
     wait(lambda: field("text") == "")
     time.sleep(0.15)
 
@@ -117,7 +119,7 @@ def test_field():
     tap(" ", "t", "e", "h")
     time.sleep(0.2)
     shot("suggestions")
-    tap((80, 766))
+    tap((75, 651))
     check("takes a suggestion", lambda: field("text"), "Hi the ")
     tap(".")
     check("no space before a full stop", lambda: field("text"), "Hi the.")
@@ -128,49 +130,49 @@ def test_field():
     tap("shift", "shift", "a", "b", "shift", "c")
     check("caps lock", lambda: field("text"), "ABc")
     clear()
-    tap("a", "sym", "1", "sym")
-    check("symbols page", lambda: field("text"), "A1")
+    tap("p", "0", "sym", "1", "sym")
+    check("symbols page and far-right keys", lambda: field("text"), "P01")
     clear()
     do("hold %d %d 450" % KEYS["e"])
     check("long press gives an accent", lambda: field("text"), "É")
     tap("a", "b")
-    do("drag 240 1010 200 1010")
+    do("drag 210 897 170 897")
     tap("x")
     check("sliding on space moves the cursor", lambda: field("text")[-1:] == "b" and "x" in field("text"), True)
     clear()
     # Clip panel: copy, then paste from the history
     tap("o", "k", "enter", "y")
-    tap((289, 727))
+    tap((243, 612))
     time.sleep(0.15)
-    tap((55, 767), (205, 767))
+    tap((45, 654), (178, 654))
     time.sleep(0.2)
-    tap((240, 100))
+    tap((210, 100))
     time.sleep(0.3)
-    tap((126, 727))
+    tap((106, 612))
     time.sleep(0.4)
     shot("clip")
-    tap((150, 852))
+    tap((150, 739))
     check("pastes from Clip", lambda: field("text"), "Ok\nyOk\ny")
-    for x, name in ((178, "cmd"), (235, "tools"), (289, "edit"), (456, "settings")):
-        tap((x, 727))
+    for x, name in ((149, "cmd"), (196, "tools"), (243, "edit"), (396, "settings")):
+        tap((x, 612))
         time.sleep(0.4)
         shot(name)
-    tap((456, 727))
+    tap((396, 612))
     clear()
     hold(",")
     time.sleep(0.6)
     shot("emoji")
-    tap((30, 822))
+    tap((36, 740))
     check("emoji", lambda: len(field("text")) > 0 and ord(field("text")[0]) > 0x1f000, True)
     hold_shot("popup")
     # Password box
-    tap((240, 150))
+    tap((210, 150))
     time.sleep(0.4)
     tap("s", "e", "c")
     check("password box, no capital", lambda: field("password"), "sec")
     shot("password")
     # Nothing to type into
-    tap((240, 210))
+    tap((210, 210))
     check("closes without a text box", visible, False)
     app.terminate()
     app.wait()

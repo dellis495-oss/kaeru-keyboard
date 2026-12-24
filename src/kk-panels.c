@@ -472,7 +472,8 @@ on_paste_line (GtkWidget *b, KkApp *app)
 static void
 fill_edit (KkApp *app, GtkWidget *box)
 {
-  GtkWidget *actions = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 4);
+  GtkWidget *actions = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 3);
+  style (actions, "edit-actions");
   GtkWidget *grid = gtk_grid_new (), *b;
 
   gtk_grid_set_column_homogeneous (GTK_GRID (grid), TRUE);
@@ -662,7 +663,7 @@ fill_emoji (KkApp *app, GtkWidget *box)
     gtk_container_add (GTK_CONTAINER (flow), button (app, EMOJI_GROUPS[i].label, (int) i == state.emoji_group ? "on" : NULL,
                                                      G_CALLBACK (on_emoji_group), GINT_TO_POINTER (i)));
   gtk_flow_box_set_max_children_per_line (GTK_FLOW_BOX (grid), 10);
-  gtk_flow_box_set_min_children_per_line (GTK_FLOW_BOX (grid), 8);
+  gtk_flow_box_set_min_children_per_line (GTK_FLOW_BOX (grid), 7);
   gtk_flow_box_set_homogeneous (GTK_FLOW_BOX (grid), TRUE);
   gtk_flow_box_set_selection_mode (GTK_FLOW_BOX (grid), GTK_SELECTION_NONE);
   g_signal_connect (grid, "child-activated", G_CALLBACK (on_emoji), app);

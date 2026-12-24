@@ -11,8 +11,8 @@
 #include <time.h>
 #include <unistd.h>
 
-#define WIDTH 480
-#define HEIGHT 1040
+#define WIDTH 420
+#define HEIGHT 933
 
 static struct zwlr_virtual_pointer_manager_v1 *manager;
 static struct zwlr_virtual_pointer_v1 *pointer;

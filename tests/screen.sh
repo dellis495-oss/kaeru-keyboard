@@ -12,7 +12,7 @@ cat > "$XDG_RUNTIME_DIR/phoc.ini" <<'INI'
 [core]
 xwayland=false
 [output:HEADLESS-1]
-mode = 480x1040
+mode = 420x933
 scale = 1
 INI
 status=$XDG_RUNTIME_DIR/status

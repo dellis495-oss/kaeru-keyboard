@@ -391,8 +391,13 @@ build_window (KkApp *app)
                                              GTK_STYLE_PROVIDER_PRIORITY_USER);
 
   app->view = kk_view_new (&funcs, app);
-  app->toolbar = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 4);
+  app->toolbar = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 3);
   set_class (app->toolbar, "toolbar", TRUE);
+  GtkWidget *strip_scroll = gtk_scrolled_window_new (NULL, NULL);
+  GtkWidget *strip = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 3);
+  gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (strip_scroll), GTK_POLICY_EXTERNAL, GTK_POLICY_NEVER);
+  gtk_scrolled_window_set_propagate_natural_width (GTK_SCROLLED_WINDOW (strip_scroll), FALSE);
+  gtk_widget_set_hexpand (strip_scroll, TRUE);
   for (int i = 0; i < KK_N_PANELS; i++)
     if (PANEL_CHIPS[i]) {
       app->chips[i] = toolbar_chip (app, PANEL_CHIPS[i], G_CALLBACK (on_panel_chip));
@@ -403,12 +408,14 @@ build_window (KkApp *app)
   gtk_widget_set_no_show_all (app->chip_profile, TRUE);
   gtk_widget_show_all (gtk_bin_get_child (GTK_BIN (app->chip_profile)));
 
-  gtk_box_pack_start (GTK_BOX (app->toolbar), app->chips[KK_PANEL_KAERU], FALSE, FALSE, 0);
+  gtk_box_pack_start (GTK_BOX (strip), app->chips[KK_PANEL_KAERU], FALSE, FALSE, 0);
   gtk_widget_set_no_show_all (app->chips[KK_PANEL_KAERU], !kk_panel_has_kaeru_apps ());
-  gtk_box_pack_start (GTK_BOX (app->toolbar), app->chip_term, FALSE, FALSE, 0);
-  gtk_box_pack_start (GTK_BOX (app->toolbar), app->chip_profile, FALSE, FALSE, 0);
+  gtk_box_pack_start (GTK_BOX (strip), app->chip_term, FALSE, FALSE, 0);
+  gtk_box_pack_start (GTK_BOX (strip), app->chip_profile, FALSE, FALSE, 0);
   for (guint i = 0; i < G_N_ELEMENTS (after_term); i++)
-    gtk_box_pack_start (GTK_BOX (app->toolbar), app->chips[after_term[i]], FALSE, FALSE, 0);
+    gtk_box_pack_start (GTK_BOX (strip), app->chips[after_term[i]], FALSE, FALSE, 0);
+  gtk_container_add (GTK_CONTAINER (strip_scroll), strip);
+  gtk_box_pack_start (GTK_BOX (app->toolbar), strip_scroll, TRUE, TRUE, 0);
   gtk_box_pack_end (GTK_BOX (app->toolbar), app->chips[KK_PANEL_SETTINGS], FALSE, FALSE, 0);
 
   app->panel_box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 5);
