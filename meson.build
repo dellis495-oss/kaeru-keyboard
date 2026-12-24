@@ -17,7 +17,7 @@ deps = [
 prefix = get_option('prefix')
 bindir = prefix / get_option('bindir')
 pkgdatadir = prefix / get_option('datadir') / 'kaeru-keyboard'
-conf = configuration_data({'bindir': bindir})
+conf = configuration_data({'bindir': bindir, 'pkgdatadir': pkgdatadir})
 conf.set_quoted('KK_VERSION', meson.project_version())
 conf.set_quoted('KK_WORDS_PATH', pkgdatadir / 'words.tsv')
 configure_file(output: 'kk-config.h', configuration: conf)
@@ -33,7 +33,7 @@ kk_exe = executable('kaeru-keyboard', core, 'src/main.c', 'src/kk-panels.c', 'sr
 configure_file(input: 'src/kaeru-keyboard-session.in', output: 'kaeru-keyboard-session', configuration: conf,
   install: true, install_dir: bindir, install_mode: 'rwxr-xr-x')
 
-install_data('data/words.tsv', install_dir: pkgdatadir)
+install_data('data/words.tsv', 'data/kaeru-keyboard.svg', install_dir: pkgdatadir)
 foreach f : ['org.froggerpro.kaerukeyboard.desktop', 'org.froggerpro.kaerukeyboard.service']
   configure_file(input: 'data' / f + '.in', output: f, configuration: conf, install: true, install_dir: pkgdatadir)
 endforeach

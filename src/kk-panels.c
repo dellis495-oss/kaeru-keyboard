@@ -3,6 +3,7 @@
  *
  * The Clip, Cmd, Tools, Edit, Kaeru, settings and emoji panels. Each is rebuilt when shown. */
 #include "kk-app.h"
+#include "kk-config.h"
 #include <gio/gdesktopappinfo.h>
 #include <string.h>
 #include <xkbcommon/xkbcommon-keysyms.h>
@@ -19,6 +20,7 @@ static struct {
   KkTool       tool;
   gboolean     reveal;
   gboolean     selecting;
+  gboolean     reset_note;
   int          emoji_group;
 } state;
 
@@ -40,6 +42,7 @@ kk_panel_forget (void)
   state.source = SOURCE_AUTO;
   state.reveal = FALSE;
   state.selecting = FALSE;
+  state.reset_note = FALSE;
 }
 
 /* Small builders */
@@ -218,7 +221,7 @@ fill_clip (KkApp *app, GtkWidget *box)
   gtk_container_add (GTK_CONTAINER (tabs), button (app, "Clear", "red", G_CALLBACK (on_clip_clear), NULL));
 
   if (!list->len)
-    note (box, "Nothing here. Copies stay in memory only and are wiped when the screen locks.", NULL);
+    note (box, "Nothing here. All clips (including pinned) stay in memory only and wipe when the screen locks.", NULL);
   for (guint i = 0; i < list->len; i++) {
     KkClip *clip = g_ptr_array_index (list, i);
     g_autofree char *title = g_strdup_printf ("%sClip %u · %ld characters", clip->pinned ? "★ " : "", i + 1,
@@ -239,6 +242,8 @@ fill_clip (KkApp *app, GtkWidget *box)
       gtk_container_add (GTK_CONTAINER (line), b);
     }
   }
+  if (list->len)
+    note (box, "In memory only · all clips, including pinned, wipe when the screen locks.", NULL);
 }
 
 /* Cmd */
@@ -419,7 +424,8 @@ fill_tools (KkApp *app, GtkWidget *box)
   }
   if (state.result) {
     g_autofree char *title = g_strdup_printf ("%s · tap to insert", kk_tool_label (state.tool));
-    GtkWidget *line = card (app, box, title, state.result, "green", G_CALLBACK (on_insert), NULL, state.result);
+    g_autofree char *masked = state.reveal ? NULL : g_strdup_printf ("Hidden (%ld characters) · tap Show text to preview", g_utf8_strlen (state.result, -1));
+    GtkWidget *line = card (app, box, title, state.reveal ? state.result : masked, "green", G_CALLBACK (on_insert), NULL, state.result);
     gtk_container_add (GTK_CONTAINER (line), button (app, "Copy", "small", G_CALLBACK (on_copy_result), NULL));
     gtk_container_add (GTK_CONTAINER (line), button (app, "Use again", "small", G_CALLBACK (on_chain), NULL));
   }
@@ -571,7 +577,14 @@ on_toggle (GtkWidget *b, KkApp *app)
   gboolean *value = g_object_get_data (G_OBJECT (b), "value");
 
   *value = !*value;
-  kk_view_set_number_row (app->view, app->settings.number_row);
+  if (value == &app->settings.number_row) {
+    kk_view_set_number_row (app->view, app->settings.number_row);
+    kk_app_apply_height (app);
+  } else if (value == &app->settings.suggestions || value == &app->settings.auto_caps) {
+    kk_app_update_typing (app);
+  } else if (value == &app->settings.vibrate && *value) {
+    kk_app_buzz (app);
+  }
   kk_app_save_settings (app);
   again (app);
 }
@@ -580,6 +593,7 @@ static void
 on_height (GtkWidget *b, KkApp *app)
 {
   app->settings.height = value_of (b);
+  kk_app_apply_height (app);
   kk_app_save_settings (app);
   kk_app_show_panel (app, KK_PANEL_SETTINGS);
 }
@@ -588,7 +602,11 @@ static void
 on_forget_apps (GtkWidget *b, KkApp *app)
 {
   g_key_file_remove_group (app->config, "terminal", NULL);
+  app->session_term = KK_TERM_AUTO;
+  state.reset_note = TRUE;
   kk_app_save_settings (app);
+  kk_app_update_mode (app);
+  kk_app_update_typing (app);
   again (app);
 }
 
@@ -596,12 +614,14 @@ static void
 fill_settings (KkApp *app, GtkWidget *box)
 {
   struct { const char *title, *about; gboolean *value; } toggles[] = {
-    { "Vibrate on key press", "Also follows the phone's own feedback setting", &app->settings.vibrate },
+    { "Vibrate on key press", app->feedback ? "Also follows the phone's own feedback setting" : "Haptics unavailable (feedbackd not connected)", &app->settings.vibrate },
     { "Number row", "Always show 1 to 0 above the letters", &app->settings.number_row },
     { "Word suggestions", "English, offline, never in password fields or terminals", &app->settings.suggestions },
-    { "Capital at the start of a sentence", "Never in terminals", &app->settings.auto_caps },
+    { "Auto-capitalize", "Capitalize the start of sentences (never in terminals)", &app->settings.auto_caps },
+    { "Clipboard previews", "Show copied text in Clip panel (wipes on lock)", &app->settings.clip_previews },
   };
   static const struct { const char *label; int percent; } heights[] = { { "Small", 85 }, { "Normal", 100 }, { "Tall", 118 } };
+  g_autofree char *ttl = g_strdup_printf ("Keep clips: %s", kk_ttl_label (kk_clips_get_ttl (app->clips)));
   GtkWidget *flow;
 
   for (guint i = 0; i < G_N_ELEMENTS (toggles); i++) {
@@ -613,10 +633,15 @@ fill_settings (KkApp *app, GtkWidget *box)
   for (guint i = 0; i < G_N_ELEMENTS (heights); i++)
     gtk_container_add (GTK_CONTAINER (flow), button (app, heights[i].label, app->settings.height == heights[i].percent ? "on" : NULL,
                                                      G_CALLBACK (on_height), GINT_TO_POINTER (heights[i].percent)));
+  note (box, "Clipboard", "heading");
+  flow = row (box);
+  gtk_container_add (GTK_CONTAINER (flow), button (app, ttl, "amber", G_CALLBACK (on_clip_ttl), NULL));
   note (box, "Terminal row", "heading");
   flow = row (box);
-  gtk_container_add (GTK_CONTAINER (flow), button (app, "Reset the per-app choices", "red", G_CALLBACK (on_forget_apps), NULL));
-  note (box, "Typed and copied text is never saved. The keyboard never goes online.", NULL);
+  gtk_container_add (GTK_CONTAINER (flow), button (app, "Reset per-app terminal modes", "red", G_CALLBACK (on_forget_apps), NULL));
+  if (state.reset_note)
+    note (box, "Per-app terminal overrides cleared.", "green");
+  note (box, "KaeruKeyboard " KK_VERSION " · Offline only. Typed and copied text is never saved.", NULL);
 }
 
 /* Emoji: the list that ships inside GTK. */

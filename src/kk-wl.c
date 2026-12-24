@@ -65,6 +65,8 @@ struct _KkWl {
 
   struct ext_data_control_manager_v1 *clip_manager;
   struct ext_data_control_device_v1  *clip_device;
+  struct ext_data_control_source_v1  *active_source;
+  char *active_clip;
   GCancellable *clip_read;
 
   struct zwlr_foreign_toplevel_manager_v1 *toplevel_manager;
@@ -416,11 +418,27 @@ on_clip_written (GObject *stream, GAsyncResult *result, gpointer bytes)
 }
 
 static void
+clear_active_source (KkWl *self)
+{
+  if (self->active_clip) {
+    explicit_bzero (self->active_clip, strlen (self->active_clip));
+    g_clear_pointer (&self->active_clip, g_free);
+  }
+  g_clear_pointer (&self->active_source, ext_data_control_source_v1_destroy);
+}
+
+static void
 on_source_send (void *data, struct ext_data_control_source_v1 *source, const char *mime, int32_t fd)
 {
+  KkWl *self = data;
   g_autoptr (GOutputStream) stream = NULL;
-  GBytes *bytes = g_bytes_new (data, strlen (data));
+  GBytes *bytes;
 
+  if (source != self->active_source || !self->active_clip) {
+    close (fd);
+    return;
+  }
+  bytes = g_bytes_new (self->active_clip, strlen (self->active_clip));
   g_unix_set_fd_nonblocking (fd, TRUE, NULL);
   stream = g_unix_output_stream_new (fd, TRUE);
   g_output_stream_write_all_async (stream, g_bytes_get_data (bytes, NULL), g_bytes_get_size (bytes),
@@ -430,9 +448,12 @@ on_source_send (void *data, struct ext_data_control_source_v1 *source, const cha
 static void
 on_source_cancelled (void *data, struct ext_data_control_source_v1 *source)
 {
-  explicit_bzero (data, strlen (data));
-  g_free (data);
-  ext_data_control_source_v1_destroy (source);
+  KkWl *self = data;
+
+  if (source == self->active_source)
+    clear_active_source (self);
+  else
+    ext_data_control_source_v1_destroy (source);
 }
 
 static const struct ext_data_control_source_v1_listener source_listener = { on_source_send, on_source_cancelled };
@@ -440,16 +461,31 @@ static const struct ext_data_control_source_v1_listener source_listener = { on_s
 void
 kk_wl_copy (KkWl *self, const char *text)
 {
-  struct ext_data_control_source_v1 *source;
-
   if (!self->clip_device)
     return;
-  source = ext_data_control_manager_v1_create_data_source (self->clip_manager);
-  ext_data_control_source_v1_add_listener (source, &source_listener, g_strdup (text));
-  ext_data_control_source_v1_offer (source, UTF8_MIME);
-  ext_data_control_source_v1_offer (source, "text/plain");
-  ext_data_control_source_v1_offer (source, "UTF8_STRING");
-  ext_data_control_device_v1_set_selection (self->clip_device, source);
+  clear_active_source (self);
+  self->active_clip = g_strdup (text);
+  self->active_source = ext_data_control_manager_v1_create_data_source (self->clip_manager);
+  ext_data_control_source_v1_add_listener (self->active_source, &source_listener, self);
+  ext_data_control_source_v1_offer (self->active_source, UTF8_MIME);
+  ext_data_control_source_v1_offer (self->active_source, "text/plain");
+  ext_data_control_source_v1_offer (self->active_source, "UTF8_STRING");
+  ext_data_control_device_v1_set_selection (self->clip_device, self->active_source);
+  wl_display_flush (self->display);
+}
+
+void
+kk_wl_clear_selection (KkWl *self)
+{
+  if (!self)
+    return;
+  g_cancellable_cancel (self->clip_read);
+  g_clear_object (&self->clip_read);
+  if (self->clip_device) {
+    ext_data_control_device_v1_set_selection (self->clip_device, NULL);
+    wl_display_flush (self->display);
+  }
+  clear_active_source (self);
 }
 
 /* Active app */
@@ -608,8 +644,7 @@ kk_wl_free (KkWl *self)
 {
   if (!self)
     return;
-  g_cancellable_cancel (self->clip_read);
-  g_clear_object (&self->clip_read);
+  kk_wl_clear_selection (self);
   g_clear_pointer (&self->im, zwp_input_method_v2_destroy);
   g_clear_pointer (&self->im_manager, zwp_input_method_manager_v2_destroy);
   g_clear_pointer (&self->vk, zwp_virtual_keyboard_v1_destroy);

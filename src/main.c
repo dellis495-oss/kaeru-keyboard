@@ -72,7 +72,10 @@ write_private (KkApp *app, const char *name, const char *text)
 }
 
 static void
-apply_height (KkApp *app)
+watch_monitor (KkApp *app);
+
+void
+kk_app_apply_height (KkApp *app)
 {
   GdkMonitor *monitor = gdk_display_get_monitor (gdk_display_get_default (), 0);
   GdkRectangle screen = { 0 };
@@ -80,9 +83,39 @@ apply_height (KkApp *app)
 
   if (monitor)
     gdk_monitor_get_geometry (monitor, &screen);
-  if (screen.width > screen.height) /* sideways: leave room for the app */
+  if (screen.width > screen.height && screen.height > 0) {
+    /* Sideways: scale down and cap total keyboard height <= 48% of screen height. */
+    double base = 40.0 + (app->settings.number_row ? 44.0 : 0.0) + 4.0 * 52.0;
+    double max_rows = 0.48 * screen.height - 48.0; /* reserve toolbar (~38) + bottom pad (10) */
     factor *= 0.72;
+    if (max_rows > 0 && base * factor > max_rows)
+      factor = max_rows / base;
+  }
   kk_view_set_height (app->view, factor);
+}
+
+static void
+on_screen_changed (KkApp *app)
+{
+  watch_monitor (app);
+  kk_app_apply_height (app);
+}
+
+static void
+watch_monitor (KkApp *app)
+{
+  GdkMonitor *monitor = gdk_display_get_monitor (gdk_display_get_default (), 0);
+
+  if (monitor == app->monitor)
+    return;
+  if (app->monitor && app->monitor_sig)
+    g_signal_handler_disconnect (app->monitor, app->monitor_sig);
+  g_clear_object (&app->monitor);
+  app->monitor_sig = 0;
+  if (monitor) {
+    app->monitor = g_object_ref (monitor);
+    app->monitor_sig = g_signal_connect_swapped (monitor, "notify::geometry", G_CALLBACK (kk_app_apply_height), app);
+  }
 }
 
 void
@@ -100,7 +133,6 @@ kk_app_save_settings (KkApp *app)
   g_key_file_set_integer (app->config, "keyboard", "terminal-profile", app->settings.profile);
   text = g_key_file_to_data (app->config, NULL, NULL);
   write_private (app, "settings.ini", text);
-  apply_height (app);
 }
 
 void
@@ -131,8 +163,8 @@ is_plain_text (KkApp *app)
          (field->purpose == KK_PURPOSE_NORMAL || field->purpose == KK_PURPOSE_NAME);
 }
 
-static void
-update_typing (KkApp *app)
+void
+kk_app_update_typing (KkApp *app)
 {
   g_auto (GStrv) words = NULL;
   gboolean plain = is_plain_text (app), capital = FALSE;
@@ -189,7 +221,7 @@ on_text (const char *text, gpointer data)
   app->auto_space = FALSE;
   if (!kk_app_field_is_private (app))
     g_string_append (app->before, text);
-  update_typing (app);
+  kk_app_update_typing (app);
 }
 
 static void
@@ -205,7 +237,7 @@ on_key (guint keysym, guint mods, gpointer data)
     g_string_append_c (app->before, '\n');
   else if (keysym != XKB_KEY_BackSpace)
     forget_before (app);
-  update_typing (app);
+  kk_app_update_typing (app);
 }
 
 static void
@@ -219,7 +251,7 @@ on_suggestion (const char *word, gpointer data)
   g_string_truncate (app->before, app->before->len - strlen (typed));
   g_string_append (app->before, text);
   app->auto_space = TRUE;
-  update_typing (app);
+  kk_app_update_typing (app);
 }
 
 static void on_emoji_key (gpointer data) { kk_app_show_panel (data, KK_PANEL_EMOJI); }
@@ -230,6 +262,11 @@ kk_app_paste (KkApp *app, const char *text)
 {
   if (app->terminal && strchr (text, '\n')) {
     /* As a real paste, so the shell waits for Enter instead of running each line. */
+    if (app->ignore_clip) {
+      explicit_bzero (app->ignore_clip, strlen (app->ignore_clip));
+      g_free (app->ignore_clip);
+    }
+    app->ignore_clip = g_strdup (text);
     kk_wl_copy (app->wl, text);
     kk_wl_key (app->wl, 'v', KK_CTRL | KK_SHIFT);
   } else {
@@ -238,7 +275,7 @@ kk_app_paste (KkApp *app, const char *text)
   if (!kk_app_field_is_private (app))
     g_string_append (app->before, text);
   app->auto_space = FALSE;
-  update_typing (app);
+  kk_app_update_typing (app);
 }
 
 void
@@ -303,7 +340,7 @@ on_panel_chip (GtkWidget *chip, KkApp *app)
 static KkTermChoice
 term_choice (KkApp *app)
 {
-  int choice = *app->app_id ? g_key_file_get_integer (app->config, "terminal", app->app_id, NULL) : KK_TERM_AUTO;
+  int choice = *app->app_id ? g_key_file_get_integer (app->config, "terminal", app->app_id, NULL) : (int) app->session_term;
 
   return choice > KK_TERM_AUTO && choice < KK_N_TERM_CHOICES ? choice : KK_TERM_AUTO;
 }
@@ -321,8 +358,8 @@ is_terminal_app (const char *app_id)
   return g_strv_contains (names, lower);
 }
 
-static void
-update_mode (KkApp *app)
+void
+kk_app_update_mode (KkApp *app)
 {
   static const char *labels[] = { "Term:AUTO", "Term:ON", "Term:OFF" };
   const KkField *field = kk_wl_field (app->wl);
@@ -346,15 +383,17 @@ on_term_chip (GtkWidget *chip, KkApp *app)
 {
   KkTermChoice next = (term_choice (app) + 1) % KK_N_TERM_CHOICES;
 
-  if (!*app->app_id)
-    return;
-  if (next == KK_TERM_AUTO)
-    g_key_file_remove_key (app->config, "terminal", app->app_id, NULL);
-  else
-    g_key_file_set_integer (app->config, "terminal", app->app_id, next);
-  kk_app_save_settings (app);
-  update_mode (app);
-  update_typing (app);
+  if (!*app->app_id) {
+    app->session_term = next;
+  } else {
+    if (next == KK_TERM_AUTO)
+      g_key_file_remove_key (app->config, "terminal", app->app_id, NULL);
+    else
+      g_key_file_set_integer (app->config, "terminal", app->app_id, next);
+    kk_app_save_settings (app);
+  }
+  kk_app_update_mode (app);
+  kk_app_update_typing (app);
 }
 
 static void
@@ -362,7 +401,7 @@ on_profile_chip (GtkWidget *chip, KkApp *app)
 {
   app->settings.profile = kk_profile_next (app->settings.profile);
   kk_app_save_settings (app);
-  update_mode (app);
+  kk_app_update_mode (app);
 }
 
 static GtkWidget *
@@ -448,8 +487,9 @@ build_window (KkApp *app)
   gtk_container_add (GTK_CONTAINER (app->window), overlay);
   gtk_widget_show_all (overlay);
   kk_view_set_number_row (app->view, app->settings.number_row);
-  apply_height (app);
-  g_signal_connect_swapped (gdk_screen_get_default (), "monitors-changed", G_CALLBACK (apply_height), app);
+  on_screen_changed (app);
+  g_signal_connect_swapped (gdk_screen_get_default (), "monitors-changed", G_CALLBACK (on_screen_changed), app);
+  g_signal_connect_swapped (gdk_screen_get_default (), "size-changed", G_CALLBACK (on_screen_changed), app);
 }
 
 /* Showing and hiding */
@@ -493,8 +533,8 @@ on_field (gboolean refocused, gpointer data)
     forget_before (app);
     if (app->visible && !app->hide_timer)
       app->hide_timer = g_timeout_add (HIDE_DELAY_MS, on_hide_timer, app);
-    update_mode (app);
-    update_typing (app);
+    kk_app_update_mode (app);
+    kk_app_update_typing (app);
     return;
   }
   g_clear_handle_id (&app->hide_timer, g_source_remove);
@@ -509,8 +549,8 @@ on_field (gboolean refocused, gpointer data)
     g_string_assign (app->before, field->before);
     app->auto_space = space;
   }
-  update_mode (app);
-  update_typing (app);
+  kk_app_update_mode (app);
+  kk_app_update_typing (app);
   if (refocused && (!app->a11y || g_settings_get_boolean (app->a11y, "screen-keyboard-enabled")))
     set_visible (app, TRUE);
 }
@@ -523,8 +563,8 @@ on_app (const char *app_id, gpointer data)
   if (g_strcmp0 (app->app_id, app_id) == 0)
     return;
   g_set_str (&app->app_id, app_id);
-  update_mode (app);
-  update_typing (app);
+  kk_app_update_mode (app);
+  kk_app_update_typing (app);
 }
 
 /* Clipboard and lock */
@@ -556,10 +596,17 @@ on_clip (const char *text, gpointer data)
 {
   KkApp *app = data;
 
+  if (app->ignore_clip && g_str_equal (app->ignore_clip, text)) {
+    explicit_bzero (app->ignore_clip, strlen (app->ignore_clip));
+    g_clear_pointer (&app->ignore_clip, g_free);
+    return;
+  }
   if (app->locked || kk_app_field_is_private (app))
     return;
   kk_clips_offer (app->clips, text);
   kk_app_clips_changed (app);
+  if (app->panel == KK_PANEL_CLIP)
+    kk_app_show_panel (app, KK_PANEL_CLIP);
 }
 
 static void
@@ -569,10 +616,15 @@ set_locked (KkApp *app, gboolean locked)
   gtk_widget_set_visible (app->toolbar, !locked);
   if (!locked)
     return;
+  if (app->ignore_clip) {
+    explicit_bzero (app->ignore_clip, strlen (app->ignore_clip));
+    g_clear_pointer (&app->ignore_clip, g_free);
+  }
   kk_app_show_panel (app, KK_PANEL_NONE);
   kk_panel_forget ();
   kk_clips_clear (app->clips);
   kk_app_clips_changed (app);
+  kk_wl_clear_selection (app->wl);
   forget_before (app);
 }
 
@@ -702,7 +754,7 @@ main (int argc, char **argv)
     return 1;
   }
   build_window (app);
-  update_mode (app);
+  kk_app_update_mode (app);
   name = g_bus_own_name (G_BUS_TYPE_SESSION, OSK_NAME, G_BUS_NAME_OWNER_FLAGS_ALLOW_REPLACEMENT | G_BUS_NAME_OWNER_FLAGS_REPLACE,
                          on_bus, NULL, on_name_lost, app, NULL);
   g_unix_signal_add (SIGTERM, on_signal, app);
@@ -717,6 +769,13 @@ main (int argc, char **argv)
   forget_before (app);
   gtk_widget_destroy (app->window);
   kk_view_free (app->view);
+  if (app->monitor && app->monitor_sig)
+    g_signal_handler_disconnect (app->monitor, app->monitor_sig);
+  g_clear_object (&app->monitor);
+  if (app->ignore_clip) {
+    explicit_bzero (app->ignore_clip, strlen (app->ignore_clip));
+    g_clear_pointer (&app->ignore_clip, g_free);
+  }
   kk_wl_free (app->wl);
   if (app->feedback)
     lfb_uninit ();

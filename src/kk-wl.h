@@ -38,3 +38,4 @@ void           kk_wl_text (KkWl *self, const char *text, gboolean as_keys);
 /* Replace old, the text right before the cursor, with text. */
 void           kk_wl_replace (KkWl *self, const char *old, const char *text);
 void           kk_wl_copy (KkWl *self, const char *text);
+void           kk_wl_clear_selection (KkWl *self);

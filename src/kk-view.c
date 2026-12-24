@@ -168,11 +168,18 @@ cancel_presses (KkView *self)
   gtk_widget_queue_draw (self->popup);
 }
 
+static double
+side_pad (double w)
+{
+  return w > 640 ? MAX ((double) PAD_X, (w - 620.0) / 2.0) : PAD_X;
+}
+
 static void
 build (KkView *self)
 {
   double w = gtk_widget_get_allocated_width (self->area);
-  double inner = MAX (1.0, w - 2 * PAD_X), u = inner / 10, y = 0, x;
+  double pad_x = side_pad (w);
+  double inner = MAX (1.0, w - 2 * pad_x), u = inner / 10, y = 0, x;
   double row = row_height (self, ROW_HEIGHT), h = row_height (self, TERM_HEIGHT);
 
   cancel_presses (self);
@@ -180,41 +187,41 @@ build (KkView *self)
   if (self->terminal) {
     const KkTermKey *keys = kk_profile_keys (self->profile);
     for (int i = 0; i < KK_TERM_KEYS; i++)
-      add (self, KEY_TERM, keys[i].label, i, PAD_X + i * inner / KK_TERM_KEYS, y, inner / KK_TERM_KEYS, h);
+      add (self, KEY_TERM, keys[i].label, i, pad_x + i * inner / KK_TERM_KEYS, y, inner / KK_TERM_KEYS, h);
   } else {
     for (int i = 0; i < KK_SUGGESTIONS; i++)
-      add (self, KEY_SUGGESTION, self->words[i] ? self->words[i] : "", i, PAD_X + i * inner / KK_SUGGESTIONS, y, inner / KK_SUGGESTIONS, h);
+      add (self, KEY_SUGGESTION, self->words[i] ? self->words[i] : "", i, pad_x + i * inner / KK_SUGGESTIONS, y, inner / KK_SUGGESTIONS, h);
   }
   y += h;
 
   if (self->number_row) {
     h = row_height (self, NUMBER_HEIGHT);
-    add_chars (self, "1234567890", PAD_X, y, u, h);
+    add_chars (self, "1234567890", pad_x, y, u, h);
     y += h;
   }
   if (self->page == PAGE_LETTERS) {
-    add_chars (self, "qwertyuiop", PAD_X, y, u, row);
-    add_chars (self, "asdfghjkl", PAD_X + u / 2, y + row, u, row);
-    x = add (self, KEY_SHIFT, "⇧", 0, PAD_X, y + 2 * row, 1.5 * u, row);
+    add_chars (self, "qwertyuiop", pad_x, y, u, row);
+    add_chars (self, "asdfghjkl", pad_x + u / 2, y + row, u, row);
+    x = add (self, KEY_SHIFT, "⇧", 0, pad_x, y + 2 * row, 1.5 * u, row);
     x = add_chars (self, "zxcvbnm", x, y + 2 * row, u, row);
   } else {
     gboolean symbols = self->page == PAGE_SYMBOLS;
-    add_chars (self, symbols && !self->number_row ? "1234567890" : "~`|•√π÷×¶∆", PAD_X, y, u, row);
-    add_chars (self, symbols ? "@#$_&-+()/" : "£¢€¥^°={}\\", PAD_X, y + row, u, row);
+    add_chars (self, symbols && !self->number_row ? "1234567890" : "~`|•√π÷×¶∆", pad_x, y, u, row);
+    add_chars (self, symbols ? "@#$_&-+()/" : "£¢€¥^°={}\\", pad_x, y + row, u, row);
     x = add (self, KEY_PAGE, PAGE_LABELS[symbols ? PAGE_MORE : PAGE_SYMBOLS],
-             symbols ? PAGE_MORE : PAGE_SYMBOLS, PAD_X, y + 2 * row, 1.5 * u, row);
+             symbols ? PAGE_MORE : PAGE_SYMBOLS, pad_x, y + 2 * row, 1.5 * u, row);
     x = add_chars (self, symbols ? "*\"':;!?" : "%©®™℅[]", x, y + 2 * row, u, row);
   }
-  add (self, KEY_BACKSPACE, "⌫", 0, x, y + 2 * row, PAD_X + inner - x, row);
+  add (self, KEY_BACKSPACE, "⌫", 0, x, y + 2 * row, pad_x + inner - x, row);
 
   y += 3 * row;
   x = self->page == PAGE_LETTERS
-    ? add (self, KEY_PAGE, PAGE_LABELS[PAGE_SYMBOLS], PAGE_SYMBOLS, PAD_X, y, 1.5 * u, row)
-    : add (self, KEY_PAGE, PAGE_LABELS[PAGE_LETTERS], PAGE_LETTERS, PAD_X, y, 1.5 * u, row);
+    ? add (self, KEY_PAGE, PAGE_LABELS[PAGE_SYMBOLS], PAGE_SYMBOLS, pad_x, y, 1.5 * u, row)
+    : add (self, KEY_PAGE, PAGE_LABELS[PAGE_LETTERS], PAGE_LETTERS, pad_x, y, 1.5 * u, row);
   x = add_chars (self, self->page == PAGE_MORE ? "<" : ",", x, y, u, row);
   x = add (self, KEY_SPACE, "", 0, x, y, 5 * u, row);
   x = add_chars (self, self->page == PAGE_MORE ? ">" : ".", x, y, u, row);
-  add (self, KEY_ENTER, "⏎", 0, x, y, PAD_X + inner - x, row);
+  add (self, KEY_ENTER, "⏎", 0, x, y, pad_x + inner - x, row);
   gtk_widget_queue_draw (self->area);
 }
 
@@ -301,9 +308,9 @@ draw_key (KkView *self, cairo_t *cr, guint i)
     return;
   }
 
-  double gx = key->type == KEY_TERM ? 2.5 : 3.0, gy = 4.0;
+  double gx = key->type == KEY_TERM ? 2.5 : 3.0, gy = MIN (4.0, MAX (1.5, key->h * 0.08));
   double x = key->x + gx, y = key->y + gy, w = key->w - 2 * gx, h = key->h - 2 * gy;
-  double r = 8, size = 20;
+  double r = MIN (8.0, h * 0.28), size = MIN (20.0, h * 0.55);
   guint fill = 0x161F2A, border = 0x243243, text = 0xF1F5F9;
   g_autofree char *label = NULL;
   gboolean bold = FALSE;
@@ -314,12 +321,12 @@ draw_key (KkView *self, cairo_t *cr, guint i)
     if (g_str_equal (key->label, ",") || g_str_equal (key->label, ".")) {
       fill = 0x101720;
       border = 0x1D2836;
-      size = 19;
+      size = MIN (19.0, h * 0.55);
     } else if (self->number_row && key->h < row_height (self, ROW_HEIGHT) - 2) {
       fill = 0x121A24;
       border = 0x1F2C3B;
       text = 0xDCE5F0;
-      size = 16;
+      size = MIN (16.0, h * 0.56);
     }
     break;
   case KEY_TERM: {
@@ -340,17 +347,17 @@ draw_key (KkView *self, cairo_t *cr, guint i)
     fill = 0x16422C;
     border = 0x3DDC84;
     text = 0x4ADE80;
-    size = 19;
+    size = MIN (19.0, h * 0.55);
     break;
   case KEY_SHIFT:
     fill = 0x101720;
     border = 0x1D2836;
-    size = 18;
+    size = MIN (18.0, h * 0.52);
     if (self->shift == SHIFT_ONCE) { fill = 0x13261E; border = 0x2E7D54; text = 0x3DDC84; }
     if (self->shift == SHIFT_LOCKED) { fill = 0x3DDC84; border = 0xA7F7C8; text = 0x041D10; }
     break;
   case KEY_PAGE:
-    size = 13;
+    size = MIN (13.0, h * 0.48);
     bold = TRUE;
     fill = 0x101720;
     border = 0x1D2836;
@@ -359,13 +366,13 @@ draw_key (KkView *self, cairo_t *cr, guint i)
   case KEY_BACKSPACE:
     fill = 0x101720;
     border = 0x1D2836;
-    size = 18;
+    size = MIN (18.0, h * 0.52);
     text = 0xCBD5E1;
     break;
   case KEY_SPACE:
     size = 11;
     text = 0x64748B;
-    label = g_strdup ("Ryū Kaeru");
+    label = g_strdup ("RyuKaeru");
     break;
   case KEY_SUGGESTION:
     break;
@@ -431,7 +438,8 @@ bubble (KkView *self, Press *press, GdkRectangle *out, int *columns)
   rows = (press->n_alts + *columns - 1) / *columns;
   out->width = *columns * 44 + 8;
   out->height = rows * 46 + 8;
-  out->x = CLAMP (key->x + key->w / 2 - 26, PAD_X, MAX (PAD_X, width - out->width - PAD_X));
+  double px = side_pad (width);
+  out->x = CLAMP (key->x + key->w / 2 - 26, px, MAX (px, width - out->width - px));
   out->y = MAX (0, top - out->height - 2);
 }
 
@@ -471,7 +479,7 @@ on_draw_popup (GtkWidget *popup, cairo_t *cr, KkView *self)
       g_autofree char *label = shown (self, key->label);
       int width = gtk_widget_get_allocated_width (popup), top;
       gtk_widget_translate_coordinates (self->area, popup, 0, key->y, NULL, &top);
-      double w = MAX (key->w, 40), x = CLAMP (key->x + (key->w - w) / 2, PAD_X, MAX (PAD_X, width - w - PAD_X)), y = MAX (0, top - 48);
+      double px = side_pad (width), w = MAX (key->w, 40), x = CLAMP (key->x + (key->w - w) / 2, px, MAX (px, width - w - px)), y = MAX (0, top - 48);
       rounded (cr, x + .5, y + .5, w - 1, 47, 8);
       set_colour (cr, 0x161F2A);
       cairo_fill_preserve (cr);
@@ -895,7 +903,7 @@ kk_view_set_number_row (KkView *self, gboolean number_row)
 void
 kk_view_set_height (KkView *self, double factor)
 {
-  self->factor = CLAMP (factor, 0.5, 1.5);
+  self->factor = CLAMP (factor, 0.4, 1.5);
   rebuild (self);
 }
 

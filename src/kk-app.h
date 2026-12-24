@@ -44,6 +44,10 @@ typedef struct {
   GString    *before;      /* text before the cursor, as far as known */
   gboolean    auto_space;  /* the last space came with a suggestion */
   char       *app_id;
+  char       *ignore_clip; /* suppress self-echo during multi-line terminal paste */
+  KkTermChoice session_term; /* session-local override when app_id is empty */
+  GdkMonitor *monitor;
+  gulong      monitor_sig;
   gboolean    terminal, locked, visible;
   guint       hide_timer, expiry_timer;
   guint       feedback;
@@ -58,6 +62,9 @@ void     kk_app_insert (KkApp *app, const char *text); /* also closes the panel 
 void     kk_app_paste (KkApp *app, const char *text);  /* keeps the panel */
 void     kk_app_show_panel (KkApp *app, KkPanel panel);
 void     kk_app_save_settings (KkApp *app);
+void     kk_app_apply_height (KkApp *app);
+void     kk_app_update_typing (KkApp *app);
+void     kk_app_update_mode (KkApp *app);
 void     kk_app_save_snips (KkApp *app);
 void     kk_app_clips_changed (KkApp *app);
 void     kk_app_buzz (KkApp *app);
