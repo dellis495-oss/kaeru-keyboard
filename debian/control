@@ -1,0 +1,42 @@
+Source: kaeru-keyboard
+Section: x11
+Priority: optional
+Maintainer: ReapinOnline <reaper@reapingonline.org>
+Build-Depends:
+ dbus-daemon <!nocheck>,
+ debhelper-compat (= 13),
+ foot <!nocheck>,
+ fonts-dejavu-core <!nocheck>,
+ gir1.2-gtk-3.0 <!nocheck>,
+ grim <!nocheck>,
+ libfeedback-dev,
+ libglib2.0-dev (>= 2.80),
+ libgtk-3-dev,
+ libgtk-layer-shell-dev,
+ libwayland-dev,
+ libxkbcommon-dev,
+ meson,
+ phoc <!nocheck>,
+ python3 <!nocheck>,
+ python3-gi <!nocheck>,
+Standards-Version: 4.7.4
+Homepage: https://github.com/dellis495-oss/kaeru-keyboard
+Rules-Requires-Root: no
+
+Package: kaeru-keyboard
+Architecture: any
+Depends:
+ ${misc:Depends},
+ ${shlibs:Depends},
+Recommends:
+ phosh,
+Suggests:
+ phosh-osk-stevia,
+Description: on-screen keyboard with a terminal row for Linux phones
+ KaeruKeyboard is a touch keyboard for Phosh and other Wayland desktops that
+ support layer-shell. It is made for typing commands on a phone.
+ .
+  * Terminal row with Esc, Tab, Ctrl, Alt and arrow keys
+  * Offline English word suggestions
+  * Clipboard, command snippets, text tools and editing panels
+  * Falls back to another installed keyboard if it cannot run

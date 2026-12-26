@@ -1,0 +1,9 @@
+#!/usr/bin/make -f
+
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+
+%:
+	dh $@ --builddirectory=build
+
+execute_after_dh_fixperms:
+	chmod 644 debian/kaeru-keyboard/usr/share/kaeru-keyboard/*
