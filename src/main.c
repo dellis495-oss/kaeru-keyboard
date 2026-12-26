@@ -7,8 +7,10 @@
 #include <gtk-layer-shell.h>
 #include <glib-unix.h>
 #include <glib/gstdio.h>
+#ifdef HAVE_LIBFEEDBACK
 #define LIBFEEDBACK_USE_UNSTABLE_API
 #include <libfeedback.h>
+#endif
 #include <string.h>
 #include <xkbcommon/xkbcommon-keysyms.h>
 
@@ -198,12 +200,14 @@ forget_before (KkApp *app)
 void
 kk_app_buzz (KkApp *app)
 {
+#ifdef HAVE_LIBFEEDBACK
   g_autoptr (LfbEvent) event = NULL;
 
   if (!app->settings.vibrate || !app->feedback)
     return;
   event = lfb_event_new ("button-pressed");
   lfb_event_trigger_feedback_async (event, NULL, NULL, NULL);
+#endif
 }
 
 static void
@@ -743,7 +747,9 @@ main (int argc, char **argv)
     g_warning ("No word suggestions: %s", error->message);
     g_clear_error (&error);
   }
+#ifdef HAVE_LIBFEEDBACK
   app->feedback = lfb_init (KK_APP_ID, NULL);
+#endif
   schema = g_settings_schema_source_lookup (g_settings_schema_source_get_default (), "org.gnome.desktop.a11y.applications", TRUE);
   if (schema)
     app->a11y = g_settings_new ("org.gnome.desktop.a11y.applications");
@@ -777,7 +783,9 @@ main (int argc, char **argv)
     g_clear_pointer (&app->ignore_clip, g_free);
   }
   kk_wl_free (app->wl);
+#ifdef HAVE_LIBFEEDBACK
   if (app->feedback)
     lfb_uninit ();
+#endif
   return app->status;
 }

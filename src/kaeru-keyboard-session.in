@@ -5,7 +5,7 @@
 # another keyboard takes over, so the phone is never left without one.
 set -u
 KEYBOARD=${KAERU_KEYBOARD:-@bindir@/kaeru-keyboard}
-FALLBACKS=${KAERU_KEYBOARD_FALLBACKS:-/usr/bin/phosh-osk-stevia /usr/bin/squeekboard}
+FALLBACKS=${KAERU_KEYBOARD_FALLBACKS:-/usr/bin/phosh-osk-stevia /usr/bin/squeekboard /usr/bin/plasma-keyboard}
 child=
 stop() { trap - TERM INT; [ -z "$child" ] || kill "$child" 2>/dev/null; wait; exit 0; }
 trap stop TERM INT

@@ -7,7 +7,9 @@
 #include "kk-wl.h"
 #include "kk-term.h"
 
+#include <wayland-client.h>
 #include "ext-data-control-v1-client-protocol.h"
+#include "input-method-unstable-v1-client-protocol.h"
 #include "input-method-unstable-v2-client-protocol.h"
 #include "virtual-keyboard-unstable-v1-client-protocol.h"
 #include "wlr-foreign-toplevel-management-unstable-v1-client-protocol.h"
@@ -53,6 +55,10 @@ struct _KkWl {
 
   struct zwp_input_method_manager_v2 *im_manager;
   struct zwp_input_method_v2         *im;
+  uint32_t im1_name;
+  struct zwp_input_method_v1         *im1;
+  struct zwp_input_method_context_v1 *im1_ctx;
+  uint32_t im1_serial;
   guint   serial;
   KkField now, next;
   gboolean activated; /* an activate arrived since the last done */
@@ -167,6 +173,124 @@ static const struct zwp_input_method_v2_listener im_listener = {
   .unavailable = on_unavailable,
 };
 
+/* Text fields (input-method-v1, for KWin 6 / Plasma Mobile) */
+
+static void
+on_im1_surrounding_text (void *data, struct zwp_input_method_context_v1 *ctx,
+                         const char *text, uint32_t cursor, uint32_t anchor)
+{
+  KkWl *self = data;
+  gsize len = strlen (text), from = MIN (cursor, anchor), to = MAX (cursor, anchor);
+
+  if (ctx != self->im1_ctx)
+    return;
+  if (to > len || !g_utf8_validate (text, from, NULL) || !g_utf8_validate (text + from, to - from, NULL))
+    return;
+  g_free (self->now.before);
+  g_free (self->now.selection);
+  self->now.before = g_strndup (text, from);
+  self->now.selection = g_strndup (text + from, to - from);
+  self->now.has_surrounding = TRUE;
+  self->funcs.field (FALSE, self->data);
+}
+
+static void
+on_im1_reset (void *data, struct zwp_input_method_context_v1 *ctx)
+{
+  KkWl *self = data;
+
+  if (ctx != self->im1_ctx)
+    return;
+  g_free (self->now.before);
+  g_free (self->now.selection);
+  self->now.before = g_strdup ("");
+  self->now.selection = g_strdup ("");
+  self->now.has_surrounding = FALSE;
+  self->funcs.field (FALSE, self->data);
+}
+
+static void
+on_im1_content_type (void *data, struct zwp_input_method_context_v1 *ctx, uint32_t hint, uint32_t purpose)
+{
+  KkWl *self = data;
+
+  if (ctx != self->im1_ctx)
+    return;
+  self->now.hint = hint;
+  self->now.purpose = purpose;
+  self->funcs.field (FALSE, self->data);
+}
+
+static void
+on_im1_invoke_action (void *data, struct zwp_input_method_context_v1 *ctx, uint32_t button, uint32_t index)
+{
+}
+
+static void
+on_im1_commit_state (void *data, struct zwp_input_method_context_v1 *ctx, uint32_t serial)
+{
+  KkWl *self = data;
+
+  if (ctx != self->im1_ctx)
+    return;
+  self->im1_serial = serial;
+  self->funcs.field (FALSE, self->data);
+}
+
+static void
+on_im1_preferred_language (void *data, struct zwp_input_method_context_v1 *ctx, const char *language)
+{
+}
+
+static const struct zwp_input_method_context_v1_listener im1_ctx_listener = {
+  .surrounding_text = on_im1_surrounding_text,
+  .reset = on_im1_reset,
+  .content_type = on_im1_content_type,
+  .invoke_action = on_im1_invoke_action,
+  .commit_state = on_im1_commit_state,
+  .preferred_language = on_im1_preferred_language,
+};
+
+static void
+on_im1_activate (void *data, struct zwp_input_method_v1 *im, struct zwp_input_method_context_v1 *context)
+{
+  static const char modifiers_map[] = "Shift\0Lock\0Control\0Mod1";
+  struct wl_array map = {
+    .size = sizeof (modifiers_map),
+    .alloc = sizeof (modifiers_map),
+    .data = (void *) modifiers_map,
+  };
+  KkWl *self = data;
+
+  g_clear_pointer (&self->im1_ctx, zwp_input_method_context_v1_destroy);
+  self->im1_ctx = context;
+  self->im1_serial = 0;
+  zwp_input_method_context_v1_add_listener (self->im1_ctx, &im1_ctx_listener, self);
+  zwp_input_method_context_v1_modifiers_map (self->im1_ctx, &map);
+  field_clear (&self->now);
+  self->now.active = TRUE;
+  self->funcs.field (TRUE, self->data);
+}
+
+static void
+on_im1_deactivate (void *data, struct zwp_input_method_v1 *im, struct zwp_input_method_context_v1 *context)
+{
+  KkWl *self = data;
+
+  if (context == self->im1_ctx) {
+    g_clear_pointer (&self->im1_ctx, zwp_input_method_context_v1_destroy);
+    field_clear (&self->now);
+    self->funcs.field (FALSE, self->data);
+  } else {
+    zwp_input_method_context_v1_destroy (context);
+  }
+}
+
+static const struct zwp_input_method_v1_listener im1_listener = {
+  .activate = on_im1_activate,
+  .deactivate = on_im1_deactivate,
+};
+
 const KkField *
 kk_wl_field (KkWl *self)
 {
@@ -232,6 +356,19 @@ press (KkWl *self, guint keycode, guint mods)
 void
 kk_wl_key (KkWl *self, guint keysym, guint mods)
 {
+  if (self->im1_ctx && !self->vk) {
+    guint32 time = g_get_monotonic_time () / 1000;
+    guint32 mask = (mods & KK_SHIFT ? 1 : 0) | (mods & KK_CTRL ? 4 : 0) | (mods & KK_ALT ? 8 : 0);
+
+    zwp_input_method_context_v1_keysym (self->im1_ctx, self->im1_serial, time, keysym,
+                                        WL_KEYBOARD_KEY_STATE_PRESSED, mask);
+    zwp_input_method_context_v1_keysym (self->im1_ctx, self->im1_serial, time + 1, keysym,
+                                        WL_KEYBOARD_KEY_STATE_RELEASED, mask);
+    return;
+  }
+  if (!self->vk)
+    return;
+
   KeySpot *spot = g_hash_table_lookup (self->spots, GUINT_TO_POINTER (keysym));
   char name[64];
 
@@ -264,15 +401,20 @@ void
 kk_wl_text (KkWl *self, const char *text, gboolean as_keys)
 {
   gboolean im = self->im && self->now.active;
+  gboolean im1 = self->im1_ctx && self->now.active;
 
-  if (im && !(as_keys && g_str_is_ascii (text))) {
+  if ((im || im1) && !(as_keys && g_str_is_ascii (text))) {
     while (*text) {
       const char *end = text;
       while (*end && g_utf8_next_char (end) - text <= COMMIT_MAX)
         end = g_utf8_next_char (end);
       g_autofree char *part = g_strndup (text, end - text);
-      zwp_input_method_v2_commit_string (self->im, part);
-      im_commit (self);
+      if (im1) {
+        zwp_input_method_context_v1_commit_string (self->im1_ctx, self->im1_serial, part);
+      } else {
+        zwp_input_method_v2_commit_string (self->im, part);
+        im_commit (self);
+      }
       text = end;
     }
     return;
@@ -288,6 +430,11 @@ kk_wl_text (KkWl *self, const char *text, gboolean as_keys)
 void
 kk_wl_replace (KkWl *self, const char *old, const char *text)
 {
+  if (self->im1_ctx && self->now.active && self->now.has_surrounding) {
+    zwp_input_method_context_v1_delete_surrounding_text (self->im1_ctx, -(int32_t) strlen (old), strlen (old));
+    zwp_input_method_context_v1_commit_string (self->im1_ctx, self->im1_serial, text);
+    return;
+  }
   if (self->im && self->now.active && self->now.has_surrounding) {
     zwp_input_method_v2_delete_surrounding_text (self->im, strlen (old), 0);
     zwp_input_method_v2_commit_string (self->im, text);
@@ -590,6 +737,8 @@ on_global (void *data, struct wl_registry *registry, uint32_t name, const char *
     self->im_manager = wl_registry_bind (registry, name, &zwp_input_method_manager_v2_interface, 1);
   else if (g_str_equal (interface, zwp_virtual_keyboard_manager_v1_interface.name))
     self->vk_manager = wl_registry_bind (registry, name, &zwp_virtual_keyboard_manager_v1_interface, 1);
+  else if (g_str_equal (interface, zwp_input_method_v1_interface.name))
+    self->im1_name = name;
   else if (g_str_equal (interface, ext_data_control_manager_v1_interface.name))
     self->clip_manager = wl_registry_bind (registry, name, &ext_data_control_manager_v1_interface, 1);
   else if (g_str_equal (interface, zwlr_foreign_toplevel_manager_v1_interface.name)) {
@@ -622,16 +771,30 @@ kk_wl_new (GdkDisplay *display, const KkWlFuncs *funcs, gpointer data, GError **
   wl_registry_add_listener (self->registry, &registry_listener, self);
   wl_display_roundtrip (self->display);
 
-  if (!self->im_manager || !self->vk_manager || !load_us_keymap (self)) {
+  gboolean have_v2 = self->im_manager && self->vk_manager;
+  gboolean have_v1 = self->im1_name != 0;
+
+  if (!have_v2 && !have_v1) {
     g_set_error (error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED, "Missing on this screen: %s",
-                 !self->im_manager ? "input-method-v2" : !self->vk_manager ? "virtual-keyboard-v1" : "US keymap");
+                 !self->im_manager && !self->vk_manager ? "input-method-v2 or input-method-v1"
+                 : !self->im_manager ? "input-method-v2" : "virtual-keyboard-v1");
     kk_wl_free (self);
     return NULL;
   }
-  self->vk = zwp_virtual_keyboard_manager_v1_create_virtual_keyboard (self->vk_manager, self->seat);
-  send_keymap (self, self->us_keymap);
-  self->im = zwp_input_method_manager_v2_get_input_method (self->im_manager, self->seat);
-  zwp_input_method_v2_add_listener (self->im, &im_listener, self);
+  if (!load_us_keymap (self)) {
+    g_set_error (error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED, "Missing on this screen: US keymap");
+    kk_wl_free (self);
+    return NULL;
+  }
+  if (have_v2) {
+    self->vk = zwp_virtual_keyboard_manager_v1_create_virtual_keyboard (self->vk_manager, self->seat);
+    send_keymap (self, self->us_keymap);
+    self->im = zwp_input_method_manager_v2_get_input_method (self->im_manager, self->seat);
+    zwp_input_method_v2_add_listener (self->im, &im_listener, self);
+  } else {
+    self->im1 = wl_registry_bind (self->registry, self->im1_name, &zwp_input_method_v1_interface, 1);
+    zwp_input_method_v1_add_listener (self->im1, &im1_listener, self);
+  }
   if (self->clip_manager) {
     self->clip_device = ext_data_control_manager_v1_get_data_device (self->clip_manager, self->seat);
     ext_data_control_device_v1_add_listener (self->clip_device, &clip_listener, self);
@@ -645,6 +808,8 @@ kk_wl_free (KkWl *self)
   if (!self)
     return;
   kk_wl_clear_selection (self);
+  g_clear_pointer (&self->im1_ctx, zwp_input_method_context_v1_destroy);
+  g_clear_pointer (&self->im1, zwp_input_method_v1_destroy);
   g_clear_pointer (&self->im, zwp_input_method_v2_destroy);
   g_clear_pointer (&self->im_manager, zwp_input_method_manager_v2_destroy);
   g_clear_pointer (&self->vk, zwp_virtual_keyboard_v1_destroy);

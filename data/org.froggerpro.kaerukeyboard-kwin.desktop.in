@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=KaeruKeyboard
+Comment=On-screen keyboard with a terminal row
+Exec=@bindir@/kaeru-keyboard
+Icon=@pkgdatadir@/kaeru-keyboard.svg
+Categories=GTK;Utility;
+NoDisplay=true
