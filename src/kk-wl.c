@@ -8,6 +8,7 @@
 #include "kk-term.h"
 
 #include <wayland-client.h>
+#include "plasma-window-management-client-protocol.h"
 #include "ext-data-control-v1-client-protocol.h"
 #include "input-method-unstable-v1-client-protocol.h"
 #include "input-method-unstable-v2-client-protocol.h"
@@ -36,7 +37,8 @@ typedef struct {
 
 typedef struct {
   KkWl *wl;
-  struct zwlr_foreign_toplevel_handle_v1 *handle;
+  struct zwlr_foreign_toplevel_handle_v1 *handle; /* wlroots, or */
+  struct org_kde_plasma_window *kwin;             /* KWin */
   char *app_id;
   gboolean activated;
 } Toplevel;
@@ -76,6 +78,7 @@ struct _KkWl {
   GCancellable *clip_read;
 
   struct zwlr_foreign_toplevel_manager_v1 *toplevel_manager;
+  struct org_kde_plasma_window_management *kwin_windows;
   GPtrArray *toplevels;
 };
 
@@ -217,7 +220,8 @@ on_im1_content_type (void *data, struct zwp_input_method_context_v1 *ctx, uint32
   if (ctx != self->im1_ctx)
     return;
   self->now.hint = hint;
-  self->now.purpose = purpose;
+  /* This protocol has no "PIN", so everything after "password" is one lower than in text-input-v3. */
+  self->now.purpose = purpose > KK_PURPOSE_PASSWORD ? purpose + 1 : purpose;
   self->funcs.field (FALSE, self->data);
 }
 
@@ -297,6 +301,12 @@ kk_wl_field (KkWl *self)
   return &self->now;
 }
 
+gboolean
+kk_wl_is_kwin (KkWl *self)
+{
+  return self->im1 != NULL;
+}
+
 /* Key presses */
 
 static void
@@ -359,7 +369,23 @@ kk_wl_key (KkWl *self, guint keysym, guint mods)
   if (self->im1_ctx && !self->vk) {
     guint32 time = g_get_monotonic_time () / 1000;
     guint32 mask = (mods & KK_SHIFT ? 1 : 0) | (mods & KK_CTRL ? 4 : 0) | (mods & KK_ALT ? 8 : 0);
+    KeySpot *spot = g_hash_table_lookup (self->spots, GUINT_TO_POINTER (keysym));
 
+    /* KWin drops the modifiers of a keysym, so shortcuts go out as real key presses. It takes those
+     * only during a keyboard grab. Give the grab back at once: it holds up Bluetooth keyboards. */
+    if (spot && (mods & (KK_CTRL | KK_ALT))) {
+      struct wl_keyboard *grab = zwp_input_method_context_v1_grab_keyboard (self->im1_ctx);
+
+      mask |= spot->shift ? 1 : 0;
+      zwp_input_method_context_v1_modifiers (self->im1_ctx, self->im1_serial, mask, 0, 0, 0);
+      zwp_input_method_context_v1_key (self->im1_ctx, self->im1_serial, time, spot->keycode,
+                                       WL_KEYBOARD_KEY_STATE_PRESSED);
+      zwp_input_method_context_v1_key (self->im1_ctx, self->im1_serial, time + 1, spot->keycode,
+                                       WL_KEYBOARD_KEY_STATE_RELEASED);
+      zwp_input_method_context_v1_modifiers (self->im1_ctx, self->im1_serial, 0, 0, 0, 0);
+      wl_keyboard_release (grab);
+      return;
+    }
     zwp_input_method_context_v1_keysym (self->im1_ctx, self->im1_serial, time, keysym,
                                         WL_KEYBOARD_KEY_STATE_PRESSED, mask);
     zwp_input_method_context_v1_keysym (self->im1_ctx, self->im1_serial, time + 1, keysym,
@@ -655,7 +681,8 @@ toplevel_free (gpointer data)
 {
   Toplevel *top = data;
 
-  zwlr_foreign_toplevel_handle_v1_destroy (top->handle);
+  g_clear_pointer (&top->handle, zwlr_foreign_toplevel_handle_v1_destroy);
+  g_clear_pointer (&top->kwin, org_kde_plasma_window_destroy);
   g_free (top->app_id);
   g_free (top);
 }
@@ -726,6 +753,102 @@ on_toplevels_finished (void *data, struct zwlr_foreign_toplevel_manager_v1 *mana
 
 static const struct zwlr_foreign_toplevel_manager_v1_listener toplevels_listener = { on_toplevel, on_toplevels_finished };
 
+/* The same for KWin, which gives this only to programs whose .desktop file asks for it */
+
+static void on_kwin_string (void *data, struct org_kde_plasma_window *window, const char *value) { }
+static void on_kwin_desktop (void *data, struct org_kde_plasma_window *window, int32_t number) { }
+static void on_kwin_nothing (void *data, struct org_kde_plasma_window *window) { }
+static void on_kwin_parent (void *data, struct org_kde_plasma_window *window, struct org_kde_plasma_window *parent) { }
+static void on_kwin_pid (void *data, struct org_kde_plasma_window *window, uint32_t pid) { }
+static void on_kwin_menu (void *data, struct org_kde_plasma_window *window, const char *name, const char *path) { }
+static void
+on_kwin_geometry (void *data, struct org_kde_plasma_window *window, int32_t x, int32_t y, uint32_t w, uint32_t h)
+{
+}
+
+static void
+on_kwin_app_id (void *data, struct org_kde_plasma_window *window, const char *app_id)
+{
+  Toplevel *top = data;
+
+  g_set_str (&top->app_id, app_id);
+  if (top->activated)
+    report_app (top->wl);
+}
+
+static void
+on_kwin_state (void *data, struct org_kde_plasma_window *window, uint32_t flags)
+{
+  Toplevel *top = data;
+  gboolean activated = (flags & ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_ACTIVE) != 0;
+
+  if (top->activated == activated)
+    return;
+  top->activated = activated;
+  report_app (top->wl);
+}
+
+static void
+on_kwin_unmapped (void *data, struct org_kde_plasma_window *window)
+{
+  KkWl *self = ((Toplevel *) data)->wl;
+
+  g_ptr_array_remove (self->toplevels, data);
+  report_app (self);
+}
+
+/* Every event up to KWIN_WINDOWS_VERSION needs a handler. */
+#define KWIN_WINDOWS_VERSION 23
+static const struct org_kde_plasma_window_listener kwin_window_listener = {
+  .title_changed = on_kwin_string,
+  .app_id_changed = on_kwin_app_id,
+  .state_changed = on_kwin_state,
+  .virtual_desktop_changed = on_kwin_desktop,
+  .themed_icon_name_changed = on_kwin_string,
+  .unmapped = on_kwin_unmapped,
+  .initial_state = on_kwin_nothing,
+  .parent_window = on_kwin_parent,
+  .geometry = on_kwin_geometry,
+  .icon_changed = on_kwin_nothing,
+  .pid_changed = on_kwin_pid,
+  .virtual_desktop_entered = on_kwin_string,
+  .virtual_desktop_left = on_kwin_string,
+  .application_menu = on_kwin_menu,
+  .activity_entered = on_kwin_string,
+  .activity_left = on_kwin_string,
+  .resource_name_changed = on_kwin_string,
+  .client_geometry = on_kwin_geometry,
+  .mapped = on_kwin_nothing,
+  .resource_class_changed = on_kwin_string,
+};
+
+static void on_kwin_show_desktop (void *data, struct org_kde_plasma_window_management *manager, uint32_t state) { }
+static void on_kwin_order (void *data, struct org_kde_plasma_window_management *manager, struct wl_array *ids) { }
+static void on_kwin_order_uuid (void *data, struct org_kde_plasma_window_management *manager, const char *uuids) { }
+
+static void on_kwin_order_2 (void *data, struct org_kde_plasma_window_management *manager) { }
+static void on_kwin_old_window (void *data, struct org_kde_plasma_window_management *manager, uint32_t id) { }
+
+static void
+on_kwin_window (void *data, struct org_kde_plasma_window_management *manager, uint32_t id, const char *uuid)
+{
+  Toplevel *top = g_new0 (Toplevel, 1);
+
+  top->wl = data;
+  top->kwin = org_kde_plasma_window_management_get_window_by_uuid (manager, uuid);
+  g_ptr_array_add (top->wl->toplevels, top);
+  org_kde_plasma_window_add_listener (top->kwin, &kwin_window_listener, top);
+}
+
+static const struct org_kde_plasma_window_management_listener kwin_windows_listener = {
+  .show_desktop_changed = on_kwin_show_desktop,
+  .window = on_kwin_old_window,
+  .window_with_uuid = on_kwin_window,
+  .stacking_order_changed_2 = on_kwin_order_2,
+  .stacking_order_changed = on_kwin_order,
+  .stacking_order_uuid_changed = on_kwin_order_uuid,
+};
+
 /* Setup */
 
 static void
@@ -744,6 +867,11 @@ on_global (void *data, struct wl_registry *registry, uint32_t name, const char *
   else if (g_str_equal (interface, zwlr_foreign_toplevel_manager_v1_interface.name)) {
     self->toplevel_manager = wl_registry_bind (registry, name, &zwlr_foreign_toplevel_manager_v1_interface, 1);
     zwlr_foreign_toplevel_manager_v1_add_listener (self->toplevel_manager, &toplevels_listener, self);
+  } else if (g_str_equal (interface, org_kde_plasma_window_management_interface.name) &&
+             version >= ORG_KDE_PLASMA_WINDOW_MANAGEMENT_WINDOW_WITH_UUID_SINCE_VERSION) {
+    self->kwin_windows = wl_registry_bind (registry, name, &org_kde_plasma_window_management_interface,
+                                           MIN (version, KWIN_WINDOWS_VERSION));
+    org_kde_plasma_window_management_add_listener (self->kwin_windows, &kwin_windows_listener, self);
   }
 }
 
@@ -818,6 +946,7 @@ kk_wl_free (KkWl *self)
   g_clear_pointer (&self->clip_manager, ext_data_control_manager_v1_destroy);
   g_ptr_array_unref (self->toplevels);
   g_clear_pointer (&self->toplevel_manager, zwlr_foreign_toplevel_manager_v1_destroy);
+  g_clear_pointer (&self->kwin_windows, org_kde_plasma_window_management_destroy);
   g_clear_pointer (&self->registry, wl_registry_destroy);
   g_clear_pointer (&self->spots, g_hash_table_unref);
   g_clear_pointer (&self->xkb, xkb_context_unref);

@@ -32,6 +32,7 @@ typedef struct _KkWl KkWl;
 KkWl          *kk_wl_new (GdkDisplay *display, const KkWlFuncs *funcs, gpointer data, GError **error);
 void           kk_wl_free (KkWl *self);
 const KkField *kk_wl_field (KkWl *self);
+gboolean kk_wl_is_kwin (KkWl *self); /* input-method-v1 is in use */
 /* mods: KK_CTRL, KK_ALT, KK_SHIFT */
 void           kk_wl_key (KkWl *self, guint keysym, guint mods);
 void           kk_wl_text (KkWl *self, const char *text, gboolean as_keys);

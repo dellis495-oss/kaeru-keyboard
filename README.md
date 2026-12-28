@@ -31,5 +31,5 @@ Log out and in again after changing it.
 ## Licence
 
 GPL-3.0-only; parts are GPL-3.0-or-later and follow Stevia by Guido Günther (Purism). The files in
-`protocols/` have their own permissive licences. `data/words.tsv` is made with `data/make-words.py`
+`protocols/` have their own licences (permissive, except KDE's window protocol: LGPL-2.1-or-later). `data/words.tsv` is made with `data/make-words.py`
 from the English dictionary of AOSP LatinIME (Apache-2.0).

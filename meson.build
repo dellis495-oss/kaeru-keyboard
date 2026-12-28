@@ -31,7 +31,7 @@ configure_file(output: 'kk-config.h', configuration: conf)
 
 protocols = wayland.scan_xml(files(
   'protocols/input-method-unstable-v1.xml', 'protocols/input-method-unstable-v2.xml',
-  'protocols/virtual-keyboard-unstable-v1.xml',
+  'protocols/virtual-keyboard-unstable-v1.xml', 'protocols/plasma-window-management.xml',
   'protocols/wlr-foreign-toplevel-management-unstable-v1.xml', 'protocols/ext-data-control-v1.xml',
 ))
 core = files('src/kk-clips.c', 'src/kk-snips.c', 'src/kk-term.c', 'src/kk-tools.c', 'src/kk-words.c')

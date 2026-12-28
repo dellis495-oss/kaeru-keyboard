@@ -372,7 +372,9 @@ kk_app_update_mode (KkApp *app)
   if (choice != KK_TERM_AUTO)
     app->terminal = choice == KK_TERM_ON;
   else if (field->active) /* a search box inside a terminal app is not a terminal */
-    app->terminal = field->purpose == KK_PURPOSE_TERMINAL;
+    app->terminal = field->purpose == KK_PURPOSE_TERMINAL ||
+                    /* Konsole does not say its text field is a terminal */
+                    (kk_wl_is_kwin (app->wl) && field->purpose == KK_PURPOSE_NORMAL && is_terminal_app (app->app_id));
   else
     app->terminal = is_terminal_app (app->app_id);
   gtk_button_set_label (GTK_BUTTON (app->chip_term), labels[choice]);
@@ -555,7 +557,9 @@ on_field (gboolean refocused, gpointer data)
   }
   kk_app_update_mode (app);
   kk_app_update_typing (app);
-  if (refocused && (!app->a11y || g_settings_get_boolean (app->a11y, "screen-keyboard-enabled")))
+  /* KWin only activates the keyboard the user chose; nothing in Plasma sets the GNOME switch. */
+  if (refocused && (kk_wl_is_kwin (app->wl) || !app->a11y ||
+                    g_settings_get_boolean (app->a11y, "screen-keyboard-enabled")))
     set_visible (app, TRUE);
 }
 
