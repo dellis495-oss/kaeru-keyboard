@@ -191,6 +191,19 @@ kk_clips_next_expiry_ms (KkClips *self)
   return -1;
 }
 
+char *
+kk_clips_format_expiry (KkClips *self)
+{
+  gint64 ms = kk_clips_next_expiry_ms (self);
+
+  if (ms < 0)
+    return self->items->len ? g_strdup ("Kept until lock") : NULL;
+  gint64 secs = MAX (1, (ms + 999) / 1000);
+  if (secs < 60)
+    return g_strdup_printf ("Next wipe: %" G_GINT64_FORMAT "s", secs);
+  return g_strdup_printf ("Next wipe: %" G_GINT64_FORMAT "m %02" G_GINT64_FORMAT "s", secs / 60, secs % 60);
+}
+
 const char *
 kk_ttl_label (KkTtl ttl)
 {

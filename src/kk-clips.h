@@ -30,6 +30,8 @@ void        kk_clips_set_ttl (KkClips *self, KkTtl ttl);
 GPtrArray  *kk_clips_list (KkClips *self, KkClipFilter filter);
 /* -1 when nothing will expire. */
 gint64      kk_clips_next_expiry_ms (KkClips *self);
+/* Human-readable live auto-expire countdown (e.g. "Expires 45s"), or NULL if empty. */
+char       *kk_clips_format_expiry (KkClips *self);
 const char *kk_ttl_label (KkTtl ttl);
 const char *kk_clip_filter_label (KkClipFilter filter);
 gboolean    kk_text_is_url (const char *text);

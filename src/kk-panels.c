@@ -222,6 +222,11 @@ fill_clip (KkApp *app, GtkWidget *box)
 
   if (!list->len)
     note (box, "Nothing here. All clips (including pinned) stay in memory only and wipe when the screen locks.", NULL);
+  else {
+    g_autofree char *expiry = kk_clips_format_expiry (app->clips);
+    if (expiry)
+      note (box, expiry, "amber");
+  }
   for (guint i = 0; i < list->len; i++) {
     KkClip *clip = g_ptr_array_index (list, i);
     g_autofree char *title = g_strdup_printf ("%sClip %u · %ld characters", clip->pinned ? "★ " : "", i + 1,

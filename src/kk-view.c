@@ -35,7 +35,7 @@ typedef struct {
   gboolean used;
   gpointer sequence;     /* NULL: mouse */
   int      key;
-  double   x0, x, y;
+  double   x0, y0, x, y;
   guint    timer;
   gboolean done;         /* already acted; release does nothing */
   gboolean sliding;
@@ -741,7 +741,7 @@ touch_begin (KkView *self, gpointer sequence, double x, double y)
       press = &self->presses[i];
   if (key < 0 || !press)
     return;
-  *press = (Press) { .used = TRUE, .sequence = sequence, .key = key, .x0 = x, .x = x, .y = y, .alt = -1 };
+  *press = (Press) { .used = TRUE, .sequence = sequence, .key = key, .x0 = x, .y0 = y, .x = x, .y = y, .alt = -1 };
   hold = g_new (Hold, 1);
   *hold = (Hold) { self, press };
   press->timer = g_timeout_add_full (G_PRIORITY_DEFAULT, LONG_PRESS_MS, on_long_press, hold, g_free);
@@ -790,6 +790,17 @@ touch_move (KkView *self, Press *press, double x, double y)
     return;
   }
   if (key->type == KEY_CHAR) {
+    /* Quick-symbol flick upward reveals alternates immediately without waiting for long-press. */
+    if (key->alts && !kk_mods_active (&self->mods) &&
+        (press->y0 - y) >= 28.0 && fabs (x - press->x0) <= 24.0) {
+      g_auto (GStrv) alts = g_strsplit (key->alts, " ", -1);
+      g_clear_handle_id (&press->timer, g_source_remove);
+      press->n_alts = MIN (g_strv_length (alts), MAX_ALTS);
+      press->alt = 0;
+      self->funcs.buzz (self->data);
+      gtk_widget_queue_draw (self->popup);
+      return;
+    }
     /* Sliding off a key corrects the tap. */
     int other = key_at (self, x, y);
     double slack = 10;

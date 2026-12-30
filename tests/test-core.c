@@ -64,14 +64,24 @@ test_clips_expiry (void)
   fake_now = 59 * G_USEC_PER_SEC;
   ASSERT_CLIPS (c, KK_CLIPS_ALL, "a");
   g_assert_cmpint (kk_clips_next_expiry_ms (c), >, 0);
+  {
+    g_autofree char *countdown = kk_clips_format_expiry (c);
+    g_assert_nonnull (countdown);
+    g_assert_true (g_str_has_prefix (countdown, "Next wipe:"));
+  }
   fake_now = 60 * G_USEC_PER_SEC;
   ASSERT_CLIPS (c, KK_CLIPS_ALL, "");
+  g_assert_null (kk_clips_format_expiry (c));
 
   kk_clips_set_ttl (c, KK_TTL_LOCK);
   kk_clips_offer (c, "stay");
   fake_now += 3600LL * G_USEC_PER_SEC;
   ASSERT_CLIPS (c, KK_CLIPS_ALL, "stay");
   g_assert_cmpint (kk_clips_next_expiry_ms (c), ==, -1);
+  {
+    g_autofree char *stay_txt = kk_clips_format_expiry (c);
+    g_assert_cmpstr (stay_txt, ==, "Kept until lock");
+  }
   kk_clips_clear (c);
 
   kk_clips_set_ttl (c, KK_TTL_1M);
